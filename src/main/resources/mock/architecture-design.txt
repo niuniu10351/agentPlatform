@@ -1,0 +1,114 @@
+=== FILE: docs/02-architecture.md ===
+# 系统架构设计（示例：TaskFlow 任务管理服务）
+
+> Mock 模型生成的演示文档，结构与真实架构文档一致。
+
+## 1. 架构概览与设计原则
+
+采用简洁的分层单体架构：领域模型（Task / TaskStatus）+ 服务层（TaskService）+ 后续可扩展的接入层（REST Controller）。
+设计原则：简单优先、依赖倒置（面向接口）、无状态、易测试。
+
+## 2. 架构风格与选型理由
+
+- **分层单体**：需求规模小（5 条 FR），无需微服务拆分，降低复杂度
+- **Java 17 + Maven**：与团队技术栈一致，构建简单
+- **内存存储**：当前阶段数据量小、无持久化要求，后续可替换为 JPA Repository
+
+## 3. 系统上下文与组件图
+
+```mermaid
+flowchart LR
+    U["团队成员"] --> API["TaskApi (REST 接入层)"]
+    API --> SVC["TaskService 领域服务"]
+    SVC --> MODEL["Task / TaskStatus 领域模型"]
+    SVC --> REPO["TaskRepository (内存实现)"]
+```
+
+## 4. 模块划分与职责
+
+| 模块 | 职责 | 对外接口 |
+| --- | --- | --- |
+| `taskflow.model` | 领域模型：Task、TaskStatus | record / enum |
+| `taskflow.service` | 任务业务逻辑：创建、查询、状态流转、删除 | TaskService |
+| `taskflow.exception` | 领域异常 | TaskNotFoundException |
+
+## 5. 技术选型清单
+
+| 组件 | 选型 | 理由 | 备选 |
+| --- | --- | --- | --- |
+| 语言 / 构建 | Java 17 + Maven | 团队标准 | Gradle |
+| 单元测试 | JUnit 5 | 生态成熟 | TestNG |
+| 存储 | 内存 Map | 演示阶段零依赖 | H2 / PostgreSQL |
+
+## 6. 数据模型
+
+```mermaid
+erDiagram
+    TASK {
+        long id PK
+        string title
+        string status
+        instant createdAt
+    }
+```
+
+- `Task`：任务实体，`status` 取值 TODO / DOING / DONE
+- 约束：`title` 非空、去除首尾空白、长度 ≤ 200
+
+## 7. API 设计
+
+设计原则：REST 风格、统一 JSON 响应、错误码语义化。
+
+| 方法 | 路径 | 用途 | 关键字段 |
+| --- | --- | --- | --- |
+| POST | /api/tasks | 创建任务（FR-01） | 请求 title；响应 id/title/status |
+| GET | /api/tasks | 任务列表（FR-02/FR-05） | 响应数组 |
+| GET | /api/tasks/{id} | 任务详情（FR-02） | 不存在返回 404 |
+| PATCH | /api/tasks/{id}/status | 更新状态（FR-03） | 请求 status |
+| DELETE | /api/tasks/{id} | 删除任务（FR-04） | 成功返回 204 |
+
+## 8. 关键流程时序图
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as TaskService
+    C->>S: create("写周报")
+    S->>S: 校验标题非空
+    S-->>C: Task(id=1, status=TODO)
+    C->>S: updateStatus(1, DOING)
+    S-->>C: Task(id=1, status=DOING)
+```
+
+## 9. 非功能设计
+
+- **安全**：输入校验（标题非空、长度限制）；REST 层后续接入鉴权网关
+- **性能**：Map 存储，查询 O(1)，列表 O(n)
+- **可用性**：无外部依赖，启动即用
+- **可观测性**：服务层记录关键操作日志
+
+## 10. 部署架构
+
+```mermaid
+flowchart LR
+    LB["反向代理 / Ingress"] --> APP["taskflow 应用容器"]
+    APP --> DB[("后续：PostgreSQL")]
+```
+
+单容器部署：Docker 镜像 + 环境变量配置，预留数据库扩展位。
+
+## 11. 架构决策记录（ADR）
+
+| 编号 | 决策 | 备选 | 结论 |
+| --- | --- | --- | --- |
+| ADR-01 | 内存存储 | 直接接数据库 | 先内存实现，接口预留便于替换 |
+| ADR-02 | 领域模型使用 record | 可变 POJO | record 不可变、天然线程友好 |
+
+## 12. 风险与权衡
+
+- 内存存储不持久化：演示阶段可接受，生产前需替换 Repository 实现
+- 单实例部署：后续按需水平扩展（服务无状态）
+=== END FILE ===
+
+=== SUMMARY ===
+产出架构设计 docs/02-architecture.md：确定分层单体 + 内存存储 + Java 17 的务实方案，包含组件图、数据模型、API 清单、时序图、部署架构与 ADR，完整覆盖 FR-01 ~ FR-05。

@@ -1,0 +1,66 @@
+server:
+  port: ${AGENTFLOW_PORT:8080}
+
+spring:
+  application:
+    name: agentflow
+  datasource:
+    url: ${AGENTFLOW_DB_URL:jdbc:h2:file:./data/db/agentflow;AUTO_SERVER=TRUE}
+    driver-class-name: ${AGENTFLOW_DB_DRIVER:org.h2.Driver}
+    username: ${AGENTFLOW_DB_USER:sa}
+    password: ${AGENTFLOW_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
+
+agentflow:
+  # 所有被管理的 git 仓库工作区都放在这个目录下（相对启动目录）
+  workspace-root: ${AGENTFLOW_WORKSPACE_ROOT:./data/workspaces}
+  git:
+    author-name: AgentFlow
+    author-email: agentflow@local
+  llm:
+    # 可插拔 LLM 提供方，支持:
+    #   mock       - 内置模拟模型（无需 API Key，用于演示/测试完整流水线）
+    #   openai     - OpenAI 及任意 OpenAI 兼容端点（需配置 base-url / api-key / model）
+    #   deepseek   - DeepSeek（预设 base-url: https://api.deepseek.com/v1，默认模型 deepseek-chat）
+    #   qwen       - 通义千问 / 阿里百炼（预设 base-url: https://dashscope.aliyuncs.com/compatible-mode/v1，默认模型 qwen-plus）
+    #   zhipu      - 智谱 GLM（预设 base-url: https://open.bigmodel.cn/api/paas/v4，默认模型 glm-4-plus）
+    #   kimi       - 月之暗面 Kimi（预设 base-url: https://api.moonshot.cn/v1，默认模型 moonshot-v1-8k）
+    #   ollama     - 本地 Ollama（预设 base-url: http://localhost:11434，默认模型 qwen2.5-coder:7b）
+    #   anthropic  - Anthropic Claude（预设 base-url: https://api.anthropic.com，默认模型 claude-sonnet-4-5）
+    provider: ${AGENTFLOW_LLM_PROVIDER:mock}
+    base-url: ${AGENTFLOW_LLM_BASE_URL:}
+    api-key: ${AGENTFLOW_LLM_API_KEY:}
+    model: ${AGENTFLOW_LLM_MODEL:}
+    temperature: 0.2
+    max-tokens: 8192
+    timeout-seconds: 180
+  ci:
+    enabled: true
+    # 平台执行本地构建（mvn test）使用的 Maven 命令；可填绝对路径
+    mvn-command: ${AGENTFLOW_MVN:mvn}
+    # 可选：构建时注入的 JAVA_HOME
+    java-home: ${AGENTFLOW_JAVA_HOME:}
+    timeout-seconds: 300
+
+logging:
+  level:
+    root: INFO
+    com.agentflow: INFO
+    org.eclipse.jgit: WARN

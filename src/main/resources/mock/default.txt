@@ -1,0 +1,10 @@
+=== FILE: docs/output.md ===
+# 阶段产出（Mock）
+
+当前平台运行在内置 Mock 模型下，且未找到该阶段的 mock 模板。请检查 `src/main/resources/mock/` 下对应模板文件。
+
+接入真实大模型：将 `agentflow.llm.provider` 设置为 `openai` / `deepseek` / `qwen` / `zhipu` / `kimi` / `ollama` / `anthropic` 之一，并配置 `base-url`、`api-key`、`model`。
+=== END FILE ===
+
+=== SUMMARY ===
+Mock 默认输出。

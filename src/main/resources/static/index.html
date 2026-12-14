@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>AgentFlow · 多 Agent 研发协作平台</title>
+    <link rel="stylesheet" href="/style.css"/>
+</head>
+<body>
+<div id="app">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo">AF</div>
+            <div>
+                <div class="brand-name">AgentFlow</div>
+                <div class="brand-sub">多 Agent 研发协作平台</div>
+            </div>
+        </div>
+
+        <div class="side-section">
+            <div class="side-title">
+                <span>项目</span>
+                <button class="btn btn-sidebar btn-sm" id="btn-new-project">＋ 新建</button>
+            </div>
+            <div id="project-list" class="project-list"></div>
+        </div>
+
+        <div class="sidebar-footer" id="meta-footer"></div>
+    </aside>
+
+    <main class="main">
+        <!-- 首页 -->
+        <section id="view-home" class="view">
+            <div class="hero">
+                <div class="hero-badge">AI Agent 研发流水线</div>
+                <h1>让 Agent 团队跑完整个研发周期</h1>
+                <p class="hero-sub">
+                    需求分析 → 架构设计 → 详细设计 → 编码实现 → 测试验证 → 部署上线<br/>
+                    六个阶段由独立 Agent 协作完成，产物自动写入 git 分支，关键节点由你审批把关。
+                </p>
+                <button class="btn btn-primary btn-lg" id="btn-home-new-project">创建第一个项目</button>
+                <div class="pipeline-preview" id="home-pipeline"></div>
+            </div>
+        </section>
+
+        <!-- 项目视图 -->
+        <section id="view-project" class="view hidden">
+            <header class="page-header">
+                <div>
+                    <div class="crumb">项目</div>
+                    <h1 id="proj-name"></h1>
+                    <p id="proj-desc" class="muted"></p>
+                    <div class="proj-meta" id="proj-meta"></div>
+                </div>
+                <div class="header-actions">
+                    <button class="btn" id="btn-edit-project">CI / 仓库设置</button>
+                    <button class="btn btn-primary" id="btn-new-run">＋ 新建流水线</button>
+                </div>
+            </header>
+
+            <div class="new-run-panel card hidden" id="new-run-panel">
+                <div class="panel-title">发起一次新的研发流水线</div>
+                <div class="form-row">
+                    <label for="run-title">需求标题（可选）</label>
+                    <input id="run-title" placeholder="例如：用户积分系统" maxlength="100"/>
+                </div>
+                <div class="form-row">
+                    <label for="run-requirement">需求描述 <span class="req">*</span></label>
+                    <textarea id="run-requirement" rows="7"
+                              placeholder="描述你要做什么：业务背景、目标用户、核心功能、约束条件……"></textarea>
+                </div>
+                <div class="form-row">
+                    <label>人工审批策略</label>
+                    <div class="radio-group" id="run-approval-modes"></div>
+                </div>
+                <div class="panel-actions">
+                    <button class="btn" id="btn-cancel-run">取消</button>
+                    <button class="btn btn-primary" id="btn-submit-run">启动流水线</button>
+                </div>
+            </div>
+
+            <div class="runs-header">
+                <h3>流水线运行</h3>
+                <span class="muted" id="runs-count"></span>
+            </div>
+            <div id="run-list" class="run-list"></div>
+        </section>
+
+        <!-- 运行详情视图 -->
+        <section id="view-run" class="view hidden">
+            <div class="run-top">
+                <button class="btn btn-ghost btn-sm" id="btn-back">← 返回项目</button>
+            </div>
+            <header class="run-header">
+                <div class="run-title-row">
+                    <h1 id="run-title"></h1>
+                    <span id="run-status" class="pill"></span>
+                </div>
+                <div class="run-meta" id="run-meta"></div>
+                <div class="run-actions" id="run-actions"></div>
+            </header>
+
+            <div id="approval-banner" class="banner banner-warn hidden"></div>
+            <div id="error-banner" class="banner banner-error hidden"></div>
+
+            <div id="stepper" class="stepper"></div>
+
+            <div id="stage-detail" class="card stage-detail"></div>
+
+            <div class="tabs">
+                <button class="tab active" data-tab="logs">实时日志</button>
+                <button class="tab" data-tab="files">产物文件</button>
+                <button class="tab" data-tab="git">Git 提交</button>
+                <button class="tab" data-tab="ci">CI / 构建</button>
+            </div>
+            <div class="tab-panel card">
+                <div id="panel-logs" class="panel">
+                    <div id="log-list" class="log-list"></div>
+                </div>
+                <div id="panel-files" class="panel hidden">
+                    <div id="file-list" class="file-list"></div>
+                </div>
+                <div id="panel-git" class="panel hidden">
+                    <div id="commit-list" class="commit-list"></div>
+                </div>
+                <div id="panel-ci" class="panel hidden">
+                    <div id="ci-panel"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- 通用弹窗 -->
+<div id="modal-mask" class="modal-mask hidden">
+    <div class="modal" id="modal">
+        <div class="modal-head">
+            <h3 id="modal-title"></h3>
+            <button class="modal-close" id="modal-close">✕</button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

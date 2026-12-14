@@ -1,0 +1,146 @@
+=== FILE: Dockerfile ===
+# syntax=docker/dockerfile:1
+
+# ---------- build stage ----------
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /workspace
+COPY pom.xml .
+RUN mvn -B -ntp dependency:go-offline
+COPY src ./src
+RUN mvn -B -ntp package -DskipTests
+
+# ---------- runtime stage ----------
+FROM eclipse-temurin:17-jre-alpine
+RUN addgroup -S app && adduser -S app -G app
+WORKDIR /app
+COPY --from=build /workspace/target/*.jar /app/app.jar
+USER app
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:8080/actuator/health || exit 1
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+=== END FILE ===
+
+=== FILE: .dockerignore ===
+target/
+.git/
+.idea/
+*.iml
+data/
+docs/
+=== END FILE ===
+
+=== FILE: docker-compose.yml ===
+services:
+  taskflow:
+    build: .
+    image: taskflow:local
+    container_name: taskflow
+    ports:
+      - "8080:8080"
+    environment:
+      JAVA_OPTS: "-Xms128m -Xmx256m"
+    restart: unless-stopped
+=== END FILE ===
+
+=== FILE: .github/workflows/ci.yml ===
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build and test
+        run: mvn -B -ntp verify
+
+  docker-build:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build docker image
+        run: docker build -t taskflow:${{ github.sha }} .
+=== END FILE ===
+
+=== FILE: docs/06-deployment.md ===
+# 部署文档（示例：TaskFlow 任务管理服务）
+
+> Mock 模型生成的演示部署文档，配置与实现代码保持一致。
+
+## 1. 环境要求
+
+| 项 | 版本 |
+| --- | --- |
+| JDK | 17（构建 / 运行） |
+| Maven | 3.9+ |
+| Docker | 24+（容器化部署） |
+
+## 2. 构建与制品说明
+
+```bash
+mvn -B clean verify        # 编译 + 运行全部单元测试
+mvn -B package -DskipTests  # 打包（如引入 Spring Boot 插件则为可执行 jar）
+docker build -t taskflow:local .
+```
+
+- 制品：`target/taskflow-0.1.0-SNAPSHOT.jar` 或 Docker 镜像 `taskflow:local`
+- CI：`.github/workflows/ci.yml`（push main / PR 触发：mvn verify → docker build）
+
+## 3. 配置项与环境变量清单
+
+| 名称 | 说明 | 默认值 | 敏感 |
+| --- | --- | --- | --- |
+| `JAVA_OPTS` | JVM 参数 | `-Xms128m -Xmx256m` | 否 |
+| `SERVER_PORT` | 应用监听端口 | `8080` | 否 |
+
+## 4. 部署步骤
+
+### 首次部署
+1. `docker compose up -d --build`
+2. 访问 `http://<host>:8080` 验证服务可用
+
+### 升级发布
+1. 拉取最新代码并执行 `mvn -B verify` 确认测试通过
+2. `docker compose up -d --build` 重新构建并滚动替换容器
+3. 验证健康检查通过
+
+## 5. 健康检查与验证方式
+
+- 容器 HEALTHCHECK：`GET http://127.0.0.1:8080/actuator/health`
+- 日志：`docker logs -f taskflow`
+
+## 6. 回滚方案
+
+1. 记录每次发布使用的镜像 tag（建议 `taskflow:<git-sha>`）
+2. 回滚时执行 `docker compose down` 后用上一个稳定 tag 启动
+3. 若涉及数据结构变更，按详细设计的回滚脚本处理
+
+## 7. 监控、日志与告警建议
+
+- 指标：JVM 内存、GC、接口 QPS / P95、错误率
+- 日志：统一输出到 stdout，由日志采集器收集
+- 告警：错误率 > 1% 持续 5 分钟；实例不可用
+
+## 8. 上线检查清单
+
+- [ ] `mvn -B verify` 全部通过
+- [ ] 环境变量已按清单配置，敏感项走密钥管理
+- [ ] 端口与健康检查路径确认
+- [ ] 回滚镜像 tag 已记录
+- [ ] 监控与告警已接入
+=== END FILE ===
+
+=== SUMMARY ===
+产出部署与交付物：多阶段 Dockerfile（非 root 运行 + HEALTHCHECK）、.dockerignore、docker-compose.yml、GitHub Actions CI 配置以及 docs/06-deployment.md（环境要求、配置清单、部署/回滚步骤、监控告警与上线检查清单）。

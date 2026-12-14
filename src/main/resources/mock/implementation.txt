@@ -1,0 +1,217 @@
+=== FILE: pom.xml ===
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>taskflow</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
+    <name>taskflow</name>
+
+    <properties>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+=== END FILE ===
+
+=== FILE: src/main/java/com/example/taskflow/TaskStatus.java ===
+package com.example.taskflow;
+
+/**
+ * 任务状态：待办 → 进行中 → 已完成。
+ */
+public enum TaskStatus {
+    TODO,
+    DOING,
+    DONE
+}
+=== END FILE ===
+
+=== FILE: src/main/java/com/example/taskflow/Task.java ===
+package com.example.taskflow;
+
+import java.time.Instant;
+
+/**
+ * 任务领域模型（不可变）。
+ *
+ * @param id        任务唯一标识
+ * @param title     任务标题（非空、已去除首尾空白）
+ * @param status    任务状态
+ * @param createdAt 创建时间
+ */
+public record Task(long id, String title, TaskStatus status, Instant createdAt) {
+
+    /** 返回修改状态后的新任务实例 */
+    public Task withStatus(TaskStatus newStatus) {
+        return new Task(id, title, newStatus, createdAt);
+    }
+}
+=== END FILE ===
+
+=== FILE: src/main/java/com/example/taskflow/TaskNotFoundException.java ===
+package com.example.taskflow;
+
+/**
+ * 任务不存在异常（对应错误码 TASK-404）。
+ */
+public class TaskNotFoundException extends RuntimeException {
+
+    public TaskNotFoundException(long id) {
+        super("任务不存在: " + id);
+    }
+}
+=== END FILE ===
+
+=== FILE: src/main/java/com/example/taskflow/TaskService.java ===
+package com.example.taskflow;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 任务管理领域服务（内存存储实现）。
+ */
+public class TaskService {
+
+    private static final int MAX_TITLE_LENGTH = 200;
+
+    private final Map<Long, Task> store = new LinkedHashMap<>();
+    private final AtomicLong idGenerator = new AtomicLong(0);
+
+    /**
+     * 创建任务（FR-01）：标题非空、去除首尾空白、长度不超过 200。
+     */
+    public Task create(String title) {
+        if (title == null || title.isBlank()) {
+            throw new IllegalArgumentException("任务标题不能为空");
+        }
+        String normalized = title.trim();
+        if (normalized.length() > MAX_TITLE_LENGTH) {
+            throw new IllegalArgumentException("任务标题长度不能超过 " + MAX_TITLE_LENGTH + " 个字符");
+        }
+        long id = idGenerator.incrementAndGet();
+        Task task = new Task(id, normalized, TaskStatus.TODO, Instant.now());
+        store.put(id, task);
+        return task;
+    }
+
+    /**
+     * 按创建顺序列出全部任务（FR-02 / FR-05）。
+     */
+    public List<Task> list() {
+        return new ArrayList<>(store.values());
+    }
+
+    /**
+     * 按 id 查询任务（FR-02）。
+     */
+    public Task get(long id) {
+        Task task = store.get(id);
+        if (task == null) {
+            throw new TaskNotFoundException(id);
+        }
+        return task;
+    }
+
+    /**
+     * 更新任务状态（FR-03）。
+     */
+    public Task updateStatus(long id, TaskStatus status) {
+        if (status == null) {
+            throw new IllegalArgumentException("任务状态不能为空");
+        }
+        Task updated = get(id).withStatus(status);
+        store.put(id, updated);
+        return updated;
+    }
+
+    /**
+     * 删除任务（FR-04）。
+     */
+    public void delete(long id) {
+        if (store.remove(id) == null) {
+            throw new TaskNotFoundException(id);
+        }
+    }
+}
+=== END FILE ===
+
+=== FILE: docs/04-implementation-notes.md ===
+# 编码实现说明（示例：TaskFlow）
+
+> Mock 模型生成的演示实现（纯 Java 17 + Maven，无外部框架依赖，便于快速演示构建）。
+
+## 产出清单
+
+| 文件 | 说明 |
+| --- | --- |
+| `pom.xml` | Maven 构建文件，Java 17 + JUnit 5 |
+| `src/main/java/com/example/taskflow/TaskStatus.java` | 任务状态枚举 |
+| `src/main/java/com/example/taskflow/Task.java` | 不可变任务模型（record） |
+| `src/main/java/com/example/taskflow/TaskService.java` | 领域服务：创建 / 列表 / 查询 / 更新状态 / 删除 |
+| `src/main/java/com/example/taskflow/TaskNotFoundException.java` | 任务不存在异常 |
+
+## 需求覆盖
+
+- FR-01 创建任务：`TaskService.create`（标题非空、trim、长度校验）
+- FR-02 查询任务：`TaskService.get` / `list`
+- FR-03 更新状态：`TaskService.updateStatus`
+- FR-04 删除任务：`TaskService.delete`
+- FR-05 列表顺序：`LinkedHashMap` 保持插入顺序
+=== END FILE ===
+
+=== FILE: README.md ===
+# TaskFlow 任务管理服务（示例项目）
+
+> 本仓库由 AgentFlow 多 Agent 研发协作平台（Mock 模型）生成，用于演示「需求 → 架构 → 详细设计 → 编码 → 测试 → 部署」全流程。
+
+## 功能
+
+- 创建任务（标题校验、自动去空白）
+- 查询任务（详情 / 列表）
+- 更新任务状态（TODO / DOING / DONE）
+- 删除任务
+
+## 构建与测试
+
+```bash
+mvn test
+```
+
+## 模块
+
+- `com.example.taskflow.Task`：不可变任务模型
+- `com.example.taskflow.TaskService`：领域服务（内存存储）
+- 文档见 `docs/` 目录
+=== END FILE ===
+
+=== SUMMARY ===
+按详细设计实现了 TaskFlow 核心代码：pom.xml、TaskStatus、Task、TaskNotFoundException、TaskService（create/list/get/updateStatus/delete 全部覆盖 FR-01 ~ FR-05），并附实现说明与 README。

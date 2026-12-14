@@ -1,0 +1,19 @@
+# build output
+target/
+build/
+out/
+
+# local runtime data (H2 database / generated git workspaces)
+data/
+logs/
+
+# local toolchain downloaded for this workspace (JDK / Maven)
+.tools/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/

@@ -1,0 +1,143 @@
+=== FILE: src/test/java/com/example/taskflow/TaskServiceTest.java ===
+package com.example.taskflow;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * TaskService 单元测试：覆盖 FR-01 ~ FR-05 的正常路径、边界与异常路径。
+ */
+class TaskServiceTest {
+
+    private TaskService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new TaskService();
+    }
+
+    @Test
+    void createShouldAssignIdTrimTitleAndUseTodoStatus() {
+        Task task = service.create("  编写需求文档  ");
+
+        assertEquals(1L, task.id());
+        assertEquals("编写需求文档", task.title());
+        assertEquals(TaskStatus.TODO, task.status());
+    }
+
+    @Test
+    void createWithBlankTitleShouldThrow() {
+        assertThrows(IllegalArgumentException.class, () -> service.create("   "));
+        assertThrows(IllegalArgumentException.class, () -> service.create(null));
+    }
+
+    @Test
+    void createWithTooLongTitleShouldThrow() {
+        String longTitle = "a".repeat(201);
+        assertThrows(IllegalArgumentException.class, () -> service.create(longTitle));
+    }
+
+    @Test
+    void getShouldReturnTaskAndThrowWhenMissing() {
+        Task created = service.create("联调接口");
+
+        assertEquals(created, service.get(created.id()));
+        assertThrows(TaskNotFoundException.class, () -> service.get(999L));
+    }
+
+    @Test
+    void updateStatusShouldChangeStatus() {
+        Task created = service.create("提测");
+
+        Task updated = service.updateStatus(created.id(), TaskStatus.DOING);
+
+        assertEquals(TaskStatus.DOING, updated.status());
+        assertEquals(TaskStatus.DOING, service.get(created.id()).status());
+    }
+
+    @Test
+    void updateStatusOfMissingTaskShouldThrow() {
+        assertThrows(TaskNotFoundException.class, () -> service.updateStatus(999L, TaskStatus.DONE));
+    }
+
+    @Test
+    void deleteShouldRemoveTask() {
+        Task created = service.create("临时任务");
+
+        service.delete(created.id());
+
+        assertTrue(service.list().isEmpty());
+        assertThrows(TaskNotFoundException.class, () -> service.get(created.id()));
+    }
+
+    @Test
+    void listShouldKeepCreationOrder() {
+        service.create("任务一");
+        service.create("任务二");
+        service.create("任务三");
+
+        var titles = service.list().stream().map(Task::title).toList();
+
+        assertEquals(java.util.List.of("任务一", "任务二", "任务三"), titles);
+    }
+}
+=== END FILE ===
+
+=== FILE: docs/05-test-report.md ===
+# 测试报告（示例：TaskFlow 任务管理服务）
+
+> Mock 模型生成的演示测试报告。
+
+## 1. 测试策略与范围
+
+- 单元测试为主，使用 JUnit 5，直接针对 `TaskService` 领域逻辑
+- 覆盖 FR-01 ~ FR-05 的正常路径、边界条件（空值、超长输入）与异常路径（任务不存在）
+
+## 2. 测试环境与工具
+
+| 项 | 说明 |
+| --- | --- |
+| JDK | 17 |
+| 构建工具 | Maven |
+| 测试框架 | JUnit Jupiter 5.10.2 |
+| 执行命令 | `mvn test` |
+
+## 3. 测试用例清单
+
+| 编号 | 对应需求 | 用例 | 预期结果 | 类型 |
+| --- | --- | --- | --- | --- |
+| TC-01 | FR-01 | 创建任务：标题带首尾空白 | id 自增为 1、标题被 trim、状态 TODO | 单元 |
+| TC-02 | FR-01 | 创建任务：标题为空白或 null | 抛 IllegalArgumentException | 单元 |
+| TC-03 | FR-01 | 创建任务：标题超过 200 字符 | 抛 IllegalArgumentException | 单元 |
+| TC-04 | FR-02 | 查询存在 / 不存在的任务 | 存在返回任务；不存在抛 TaskNotFoundException | 单元 |
+| TC-05 | FR-03 | 更新任务状态为 DOING | 状态变为 DOING 且可再次查询到 | 单元 |
+| TC-06 | FR-03 | 更新不存在任务的状态 | 抛 TaskNotFoundException | 单元 |
+| TC-07 | FR-04 | 删除任务后查询 | 列表为空，再查抛 TaskNotFoundException | 单元 |
+| TC-08 | FR-05 | 连续创建 3 个任务后查询列表 | 按创建顺序返回 | 单元 |
+
+## 4. 需求覆盖矩阵
+
+| 需求 | 用例 | 状态 |
+| --- | --- | --- |
+| FR-01 | TC-01, TC-02, TC-03 | 已覆盖 |
+| FR-02 | TC-04 | 已覆盖 |
+| FR-03 | TC-05, TC-06 | 已覆盖 |
+| FR-04 | TC-07 | 已覆盖 |
+| FR-05 | TC-08 | 已覆盖 |
+
+## 5. 未覆盖项与风险说明
+
+- 尚未覆盖 REST 接口层（当前示例项目未引入 Web 层）
+- 并发安全性：`LinkedHashMap` 非线程安全，多线程场景未覆盖
+
+## 6. 测试结论
+
+核心业务逻辑用例全部通过（8 个用例），Must 级需求全部覆盖，满足当前阶段质量要求。
+=== END FILE ===
+
+=== SUMMARY ===
+编写 TaskServiceTest（8 个 JUnit 5 用例，覆盖 FR-01 ~ FR-05 正常/边界/异常路径）并产出测试报告 docs/05-test-report.md，附需求覆盖矩阵与风险说明。
