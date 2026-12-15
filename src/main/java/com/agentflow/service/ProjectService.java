@@ -78,7 +78,11 @@ public class ProjectService {
         Project project = new Project();
         project.setName(trimmedName);
         project.setDescription(description == null ? "" : description.trim());
-        project.setTechStack(techStack == null || techStack.isBlank() ? "Java 17 + Spring Boot 3" : techStack.trim());
+        String normalizedTechStack = techStack == null ? "" : techStack.trim();
+        if (normalizedTechStack.length() > 500) {
+            throw new IllegalArgumentException("技术栈约束过长（最多 500 字符）");
+        }
+        project.setTechStack(normalizedTechStack.isEmpty() ? null : normalizedTechStack);
         project.setRemoteUrl(blankToNull(remoteUrl));
         project.setRemoteToken(blankToNull(remoteToken));
         project.setCiType(ciType == null ? CiType.NONE : ciType);
@@ -145,7 +149,7 @@ public class ProjectService {
             Files.writeString(dir.resolve(".gitignore"), GITIGNORE, StandardCharsets.UTF_8);
             String readme = "# " + project.getName() + "\n\n"
                     + (project.getDescription().isBlank() ? "" : project.getDescription() + "\n\n")
-                    + "- 技术栈：" + project.getTechStack() + "\n"
+                    + (project.getTechStack() == null ? "" : "- 技术栈约束：" + project.getTechStack() + "\n")
                     + "- 本仓库由 AgentFlow 多 Agent 研发协作平台初始化，流水线各阶段的文档与代码将提交到独立分支。\n";
             Files.writeString(dir.resolve("README.md"), readme, StandardCharsets.UTF_8);
         } catch (IOException e) {

@@ -12,5 +12,8 @@ agentflow:
   workspace-root: ./target/test-workspaces
   llm:
     provider: mock
+  catalog:
+    # 测试环境不访问外网（技术栈在线查询目录）
+    remote-enabled: false
   ci:
     enabled: true

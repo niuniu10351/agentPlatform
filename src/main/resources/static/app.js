@@ -882,6 +882,7 @@ function applyRunUpdate(fresh) {
 /* ---------------------------------------------------------------------- project modals */
 
 function openNewProjectModal() {
+    resetStackPicker();
     openModal('新建项目', `
         <div class="form-row">
             <label>项目名称 <span class="req">*</span></label>
@@ -892,8 +893,19 @@ function openNewProjectModal() {
             <textarea id="np-desc" rows="2" placeholder="一句话说明项目背景"></textarea>
         </div>
         <div class="form-row">
-            <label>技术栈</label>
-            <input id="np-stack" value="Java 17 + Spring Boot 3"/>
+            <label for="np-stack-search">技术栈约束（可选）</label>
+            <div class="ms" id="np-stack-ms">
+                <div class="ms-control" id="np-stack-control">
+                    <div class="ms-chips" id="np-stack-chips"></div>
+                    <input id="np-stack-search" class="ms-input" autocomplete="off"
+                           placeholder="留空则由架构设计阶段自主选型；点击/输入可模糊搜索并多选"/>
+                </div>
+                <div class="ms-dropdown hidden" id="np-stack-dropdown">
+                    <div class="ms-status" id="np-stack-status"></div>
+                    <div class="ms-options" id="np-stack-options"></div>
+                </div>
+            </div>
+            <div class="hint">下拉打开时会联网查询当前主流的开发框架（GitHub 热门），支持模糊搜索与多选；列表里没有的可直接输入后按回车或点「添加自定义」。留空表示完全交给架构设计阶段自主选型。</div>
         </div>
         <div class="form-row">
             <label>远程仓库 URL（可选，留空则初始化一个本地空仓库）</label>
@@ -921,16 +933,22 @@ function openNewProjectModal() {
             <button class="btn btn-primary" id="np-submit">创建项目</button>
         </div>`);
     $('#np-cancel').onclick = closeModal;
+    bindStackPicker();
     $('#np-submit').onclick = async () => {
         const name = $('#np-name').value.trim();
         if (!name) {
             toast('请填写项目名称', 'error');
             return;
         }
+        const techStack = stackPicker.selected.join(', ');
+        if (techStack.length > 500) {
+            toast('技术栈约束过长（最多 500 字符），请减少选择项', 'error');
+            return;
+        }
         const body = {
             name: name,
             description: $('#np-desc').value.trim(),
-            techStack: $('#np-stack').value.trim(),
+            techStack: techStack,
             remoteUrl: $('#np-remote').value.trim(),
             remoteToken: $('#np-token').value.trim(),
             ciType: $('#np-citype').value,
@@ -951,6 +969,274 @@ function openNewProjectModal() {
             btn.textContent = '创建项目';
         }
     };
+}
+
+/* -------------------- 技术栈约束：多选 + 模糊搜索下拉（打开时联网查询主流框架） -------------------- */
+
+const stackPicker = {
+    selected: [],
+    options: [],
+    filtered: [],
+    loaded: false,
+    loading: false,
+    error: null,
+    remoteUsed: false,
+    open: false,
+    activeIdx: -1
+};
+
+function resetStackPicker() {
+    stackPicker.selected = [];
+    stackPicker.options = [];
+    stackPicker.filtered = [];
+    stackPicker.loaded = false;
+    stackPicker.loading = false;
+    stackPicker.error = null;
+    stackPicker.remoteUsed = false;
+    stackPicker.open = false;
+    stackPicker.activeIdx = -1;
+}
+
+function bindStackPicker() {
+    const search = $('#np-stack-search');
+    if (!search) return;
+    renderStackChips();
+    search.addEventListener('focus', () => openStackDropdown());
+    search.addEventListener('click', () => openStackDropdown());
+    search.addEventListener('input', () => {
+        stackPicker.activeIdx = -1;
+        renderStackOptions();
+    });
+    search.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (stackPicker.open) {
+                e.stopPropagation();
+                closeStackDropdown();
+            }
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            commitStackInput();
+        } else if (e.key === 'Backspace' && !search.value && stackPicker.selected.length) {
+            stackPicker.selected.pop();
+            renderStackChips();
+            renderStackOptions();
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            moveStackActive(1);
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            moveStackActive(-1);
+        }
+    });
+}
+
+function openStackDropdown() {
+    const dd = $('#np-stack-dropdown');
+    const ms = $('#np-stack-ms');
+    if (!dd || !ms) return;
+    stackPicker.open = true;
+    dd.classList.remove('hidden');
+    ms.classList.add('open');
+    if (!stackPicker.loaded && !stackPicker.loading) {
+        loadStackOptions();
+    }
+    renderStackOptions();
+}
+
+function closeStackDropdown() {
+    const dd = $('#np-stack-dropdown');
+    const ms = $('#np-stack-ms');
+    stackPicker.open = false;
+    if (dd) dd.classList.add('hidden');
+    if (ms) ms.classList.remove('open');
+}
+
+async function loadStackOptions() {
+    stackPicker.loading = true;
+    stackPicker.error = null;
+    renderStackOptions();
+    try {
+        const r = await api('/api/meta/tech-stack-options');
+        stackPicker.options = r.items || [];
+        stackPicker.remoteUsed = !!r.remoteUsed;
+        stackPicker.loaded = true;
+    } catch (e) {
+        stackPicker.error = e.message || '请求失败';
+    } finally {
+        stackPicker.loading = false;
+        renderStackOptions();
+    }
+}
+
+/** 顺序子序列匹配（容忍缩写/漏字，如 sprng → spring） */
+function stackSubsequence(haystack, token) {
+    let i = 0;
+    for (let k = 0; k < haystack.length && i < token.length; k++) {
+        if (haystack.charAt(k) === token.charAt(i)) i++;
+    }
+    return i === token.length;
+}
+
+/**
+ * 模糊搜索 + 相关度排序：
+ * 每个词要么命中全文子串（名称/分类/描述/语言），要么命中「名称」的顺序子序列；
+ * 排序：名称包含 > 全文包含 > 名称子序列，同档保持原顺序。
+ */
+function filterStackOptions(options, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return options.slice();
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+    options.forEach((o, idx) => {
+        const name = String(o.name || '').toLowerCase();
+        const hay = `${o.name || ''} ${o.category || ''} ${o.description || ''} ${o.language || ''}`.toLowerCase();
+        const hit = tokens.every((t) => hay.includes(t) || stackSubsequence(name, t));
+        if (!hit) return;
+        const score = name.includes(q) ? 0 : (hay.includes(q) ? 1 : 2);
+        scored.push({o: o, idx: idx, score: score});
+    });
+    scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+    return scored.map((x) => x.o);
+}
+
+function renderStackChips() {
+    const el = $('#np-stack-chips');
+    if (!el) return;
+    el.innerHTML = stackPicker.selected.map((name) =>
+        `<span class="ms-chip">${esc(name)}<button type="button" data-chip="${esc(name)}" title="移除">×</button></span>`).join('');
+    el.querySelectorAll('button[data-chip]').forEach((b) => {
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        b.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleStackOption(b.dataset.chip);
+        });
+    });
+}
+
+function toggleStackOption(name) {
+    if (!name) return;
+    const i = stackPicker.selected.indexOf(name);
+    if (i >= 0) {
+        stackPicker.selected.splice(i, 1);
+    } else {
+        if (stackPicker.selected.length >= 20) {
+            toast('最多选择 20 项', 'error');
+            return;
+        }
+        stackPicker.selected.push(name);
+    }
+    const input = $('#np-stack-search');
+    if (input) input.value = '';
+    stackPicker.activeIdx = -1;
+    renderStackChips();
+    renderStackOptions();
+    if (input) input.focus();
+}
+
+function addStackCustom() {
+    const input = $('#np-stack-search');
+    if (!input) return;
+    const v = (input.value || '').trim();
+    if (!v) return;
+    if (v.length > 60) {
+        toast('单个技术栈名称过长（最多 60 字符）', 'error');
+        return;
+    }
+    if (!stackPicker.selected.includes(v)) {
+        if (stackPicker.selected.length >= 20) {
+            toast('最多选择 20 项', 'error');
+            return;
+        }
+        stackPicker.selected.push(v);
+    }
+    input.value = '';
+    stackPicker.activeIdx = -1;
+    renderStackChips();
+    renderStackOptions();
+    input.focus();
+}
+
+function commitStackInput() {
+    const input = $('#np-stack-search');
+    if (!input) return;
+    const q = (input.value || '').trim();
+    if (!q) return;
+    const exact = stackPicker.filtered.find((o) => o.name.toLowerCase() === q.toLowerCase());
+    if (exact) {
+        toggleStackOption(exact.name);
+    } else if (stackPicker.filtered.length) {
+        toggleStackOption(stackPicker.filtered[0].name);
+    } else {
+        addStackCustom();
+    }
+}
+
+function moveStackActive(delta) {
+    if (!stackPicker.open) openStackDropdown();
+    const len = (stackPicker.filtered || []).length;
+    if (!len) return;
+    stackPicker.activeIdx = Math.max(0, Math.min(len - 1, stackPicker.activeIdx + delta));
+    renderStackOptions();
+}
+
+function renderStackOptions() {
+    const statusEl = $('#np-stack-status');
+    const listEl = $('#np-stack-options');
+    if (!statusEl || !listEl) return;
+    if (stackPicker.loading) {
+        statusEl.textContent = '正在联网查询当前主流的开发框架…';
+        listEl.innerHTML = '<div class="ms-empty">加载中…</div>';
+        return;
+    }
+    if (stackPicker.error) {
+        statusEl.textContent = '加载失败：' + stackPicker.error;
+        listEl.innerHTML = '';
+        return;
+    }
+    statusEl.textContent = stackPicker.remoteUsed
+        ? `共 ${stackPicker.options.length} 个选项 · 已联网更新当前热门框架 · 支持模糊搜索与多选`
+        : `共 ${stackPicker.options.length} 个选项 · 使用内置列表（在线查询不可用） · 支持模糊搜索与多选`;
+
+    const input = $('#np-stack-search');
+    const q = input ? input.value.trim() : '';
+    const filtered = filterStackOptions(stackPicker.options, q);
+    stackPicker.filtered = filtered;
+
+    const rows = filtered.map((o, idx) => {
+        const sel = stackPicker.selected.includes(o.name);
+        const desc = [o.language, o.description].filter(Boolean).join(' · ');
+        const star = o.stars ? `★ ${o.stars}` : '';
+        const active = idx === stackPicker.activeIdx ? ' active' : '';
+        return `<div class="ms-option${sel ? ' selected' : ''}${active}" data-name="${esc(o.name)}">
+            <span class="ms-check">${sel ? '✓' : ''}</span>
+            <span class="ms-opt-main">
+                <span class="ms-opt-name">${esc(o.name)}</span>
+                <span class="ms-opt-cat">${esc(o.category || '')}</span>
+                ${desc ? `<span class="ms-opt-desc">${esc(desc)}</span>` : ''}
+            </span>
+            <span class="ms-opt-star">${esc(star)}</span>
+        </div>`;
+    });
+    if (q && !filtered.some((o) => o.name.toLowerCase() === q.toLowerCase()) && !stackPicker.selected.includes(q)) {
+        rows.push(`<div class="ms-option ms-custom" data-custom="1"><span class="ms-check">＋</span><span class="ms-opt-main"><span class="ms-opt-name">添加自定义：${esc(q)}</span></span></div>`);
+    }
+    if (!rows.length) {
+        rows.push('<div class="ms-empty">没有匹配的框架；可直接输入后按回车或点「添加自定义」</div>');
+    }
+    listEl.innerHTML = rows.join('');
+    listEl.querySelectorAll('.ms-option').forEach((node) => {
+        // 注意：mousedown 只负责阻止输入框失焦，真正的选择放在 click 里：
+        // 若在 mousedown 就重渲染列表，节点会在按下/抬起之间被替换，浏览器会把 click 落到遮罩上误关弹窗
+        node.addEventListener('mousedown', (e) => e.preventDefault());
+        node.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (node.dataset.custom) addStackCustom();
+            else toggleStackOption(node.dataset.name);
+        });
+    });
+    const activeEl = listEl.querySelector('.ms-option.active');
+    if (activeEl && activeEl.scrollIntoView) activeEl.scrollIntoView({block: 'nearest'});
 }
 
 function openEditProjectModal() {
@@ -1012,6 +1298,10 @@ function bind() {
     });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeModal();
+    });
+    document.addEventListener('mousedown', (e) => {
+        const ms = $('#np-stack-ms');
+        if (ms && stackPicker.open && !ms.contains(e.target)) closeStackDropdown();
     });
 
     $('#btn-new-project').onclick = openNewProjectModal;

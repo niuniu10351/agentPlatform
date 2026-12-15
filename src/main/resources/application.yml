@@ -26,7 +26,8 @@ spring:
     resources:
       cache:
         cachecontrol:
-          no-cache: true
+          # 静态资源不缓存：jar 内资源的 Last-Modified 固定为 1980，若用 no-cache 浏览器会一直 304 复用旧版前端
+          no-store: true
 
 agentflow:
   # 所有被管理的 git 仓库工作区都放在这个目录下（相对启动目录）
@@ -36,21 +37,33 @@ agentflow:
     author-email: agentflow@local
   llm:
     # 可插拔 LLM 提供方，支持:
-    #   mock       - 内置模拟模型（无需 API Key，用于演示/测试完整流水线）
+    #   ollama     - 本地 Ollama【当前默认】：已指向本机 Ollama（http://127.0.0.1:11434）+ qwen3.5:9b
+    #   mock       - 内置模拟模型（无需模型服务，演示/测试用；设 AGENTFLOW_LLM_PROVIDER=mock 可切回）
     #   openai     - OpenAI 及任意 OpenAI 兼容端点（需配置 base-url / api-key / model）
     #   deepseek   - DeepSeek（预设 base-url: https://api.deepseek.com/v1，默认模型 deepseek-chat）
     #   qwen       - 通义千问 / 阿里百炼（预设 base-url: https://dashscope.aliyuncs.com/compatible-mode/v1，默认模型 qwen-plus）
     #   zhipu      - 智谱 GLM（预设 base-url: https://open.bigmodel.cn/api/paas/v4，默认模型 glm-4-plus）
     #   kimi       - 月之暗面 Kimi（预设 base-url: https://api.moonshot.cn/v1，默认模型 moonshot-v1-8k）
-    #   ollama     - 本地 Ollama（预设 base-url: http://localhost:11434，默认模型 qwen2.5-coder:7b）
     #   anthropic  - Anthropic Claude（预设 base-url: https://api.anthropic.com，默认模型 claude-sonnet-4-5）
-    provider: ${AGENTFLOW_LLM_PROVIDER:mock}
-    base-url: ${AGENTFLOW_LLM_BASE_URL:}
+    provider: ${AGENTFLOW_LLM_PROVIDER:ollama}
+    base-url: ${AGENTFLOW_LLM_BASE_URL:http://127.0.0.1:11434}
     api-key: ${AGENTFLOW_LLM_API_KEY:}
-    model: ${AGENTFLOW_LLM_MODEL:}
+    model: ${AGENTFLOW_LLM_MODEL:qwen3.5:9b}
     temperature: 0.2
     max-tokens: 8192
-    timeout-seconds: 180
+    # 本地模型生成长文档/多文件代码较慢，超时放宽到 300 秒
+    timeout-seconds: ${AGENTFLOW_LLM_TIMEOUT_SECONDS:300}
+    # 仅 Ollama 生效：false = 关闭思考（qwen3.5 等思考型模型直出答案，更快，且不会因思考耗尽输出配额导致内容为空）
+    think: ${AGENTFLOW_LLM_THINK:false}
+    # 仅 Ollama 生效：上下文窗口 num_ctx（token）。流水线会把上游文档带入 Prompt，Ollama 默认 4096 偏小，这里放大到 16384
+    num-ctx: ${AGENTFLOW_LLM_NUM_CTX:16384}
+  catalog:
+    # 打开「技术栈约束」多选下拉时，是否联网查询当前主流开发框架（GitHub 搜索 API，按 star 热度）；关闭或失败时回退内置精选列表
+    remote-enabled: ${AGENTFLOW_CATALOG_REMOTE:true}
+    cache-minutes: 240
+    retry-minutes: 2
+    timeout-seconds: 8
+    remote-url: "https://api.github.com/search/repositories?q=topic:framework&sort=stars&order=desc&per_page=30"
   ci:
     enabled: true
     # 平台执行本地构建（mvn test）使用的 Maven 命令；可填绝对路径

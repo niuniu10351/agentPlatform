@@ -38,10 +38,10 @@ java -jar target/agentflow.jar
 
 启动后打开 <http://localhost:8080>。
 
-> **开箱即用**：默认 `agentflow.llm.provider=mock`，内置模拟模型无需任何 API Key 即可跑通完整六阶段流水线——
-> Mock 会生成一个真实可编译、`mvn test` 能通过的《TaskFlow 任务管理服务》示例项目（含文档、代码、测试、Dockerfile、CI 配置）。
+> **当前默认：本机 Ollama 千问模型**。`agentflow.llm.provider=ollama`，指向 `http://127.0.0.1:11434` 的 `qwen3.5:9b`（已配置 `think=false` 关闭思考、`num_ctx=16384` 放大上下文）。启动前确保本机 Ollama 已运行且已拉取该模型。
+> 想不依赖模型服务做演示/测试，可设 `AGENTFLOW_LLM_PROVIDER=mock` 切回内置模拟模型（会生成可编译、`mvn test` 能通过的《TaskFlow 任务管理服务》示例项目）。
 
-### 接入真实大模型
+### 切换 / 接入其它大模型
 
 设置环境变量后重启（或直接修改 `src/main/resources/application.yml` 的 `agentflow.llm.*`）：
 
@@ -52,7 +52,7 @@ java -jar target/agentflow.jar
 | 智谱 GLM | `zhipu` | `https://open.bigmodel.cn/api/paas/v4` | `glm-4-plus` |
 | 月之暗面 Kimi | `kimi` | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
 | OpenAI / 任意兼容端点 | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` |
-| 本地 Ollama | `ollama` | `http://localhost:11434` | `qwen2.5-coder:7b` |
+| 本地 Ollama | `ollama` | `http://127.0.0.1:11434` | `qwen3.5:9b`（本项目默认） |
 | Anthropic Claude | `anthropic` | `https://api.anthropic.com` | `claude-sonnet-4-5` |
 
 ```powershell
@@ -149,10 +149,12 @@ PENDING → RUNNING ⇄ WAITING_APPROVAL → COMPLETED
 | `AGENTFLOW_DB_URL` | `jdbc:h2:file:./data/db/agentflow;AUTO_SERVER=TRUE` | 数据库连接（H2 文件库） |
 | `AGENTFLOW_DB_DRIVER` | `org.h2.Driver` | 切换到 PostgreSQL 时改为 `org.postgresql.Driver` |
 | `AGENTFLOW_DB_USER` / `AGENTFLOW_DB_PASSWORD` | `sa` / 空 | 数据库账号 |
-| `AGENTFLOW_LLM_PROVIDER` | `mock` | 模型提供方（见上表） |
-| `AGENTFLOW_LLM_BASE_URL` | 按 provider 预设 | OpenAI 兼容端点地址 |
-| `AGENTFLOW_LLM_API_KEY` | 空 | 模型 API Key |
-| `AGENTFLOW_LLM_MODEL` | 按 provider 预设 | 模型名 |
+| `AGENTFLOW_LLM_PROVIDER` | `ollama` | 模型提供方（见上表；设 `mock` 可切回模拟模式） |
+| `AGENTFLOW_LLM_BASE_URL` | `http://127.0.0.1:11434` | 模型服务地址 |
+| `AGENTFLOW_LLM_API_KEY` | 空 | 模型 API Key（本地 Ollama 不需要） |
+| `AGENTFLOW_LLM_MODEL` | `qwen3.5:9b` | 模型名 |
+| `AGENTFLOW_LLM_THINK` | `false` | 仅 Ollama：是否开启思考（qwen3.5 等思考型模型建议 `false`） |
+| `AGENTFLOW_LLM_NUM_CTX` | `16384` | 仅 Ollama：上下文窗口 token 数（Ollama 默认 4096 偏小） |
 | `AGENTFLOW_MVN` | `mvn` | 本地构建用的 Maven 命令/绝对路径 |
 | `AGENTFLOW_JAVA_HOME` | 空 | 本地构建时注入的 `JAVA_HOME` |
 

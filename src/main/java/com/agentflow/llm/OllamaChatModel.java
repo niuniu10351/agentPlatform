@@ -51,10 +51,16 @@ public class OllamaChatModel implements ChatModel {
         Map<String, Object> options = new LinkedHashMap<>();
         options.put("temperature", request.temperature() != null ? request.temperature() : props.getTemperature());
         options.put("num_predict", request.maxTokens() != null ? request.maxTokens() : props.getMaxTokens());
+        if (props.getNumCtx() != null && props.getNumCtx() > 0) {
+            options.put("num_ctx", props.getNumCtx());
+        }
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("stream", false);
+        if (props.getThink() != null) {
+            body.put("think", props.getThink());
+        }
         body.put("options", options);
         List<Map<String, String>> messages = new ArrayList<>();
         for (ChatMessage m : request.messages()) {
@@ -81,7 +87,10 @@ public class OllamaChatModel implements ChatModel {
         }
         String content = root.path("message").path("content").asText("");
         if (content.isBlank()) {
-            throw new LlmException("Ollama 返回内容为空: " + root.path("error").asText(""));
+            String thinking = root.path("message").path("thinking").asText("");
+            String hint = thinking.isBlank() ? ""
+                    : "（模型输出被思考内容占满，可在配置中设置 agentflow.llm.think=false 关闭思考）";
+            throw new LlmException("Ollama 返回内容为空" + hint + ": " + root.path("error").asText(""));
         }
         return new ChatResponse(
                 content,

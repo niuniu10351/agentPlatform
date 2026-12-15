@@ -26,6 +26,14 @@ public final class Dtos {
                           List<ApprovalModeInfo> approvalModes, String workspaceRoot) {
     }
 
+    /** 技术栈下拉选项：source = builtin（内置精选）/ github（在线查询到的热门框架） */
+    public record TechStackOptionDto(String name, String category, String description, String language,
+                                     Integer stars, String source) {
+    }
+
+    public record TechStackOptionsDto(List<TechStackOptionDto> items, boolean remoteUsed, Instant fetchedAt) {
+    }
+
     // ------------------------------------------------------------------ project
 
     public record CreateProjectRequest(String name, String description, String techStack,

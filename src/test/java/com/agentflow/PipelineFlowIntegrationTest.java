@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -157,6 +158,19 @@ class PipelineFlowIntegrationTest {
         assertTrue(done.stages().stream().allMatch(s -> s.status().equals("SUCCEEDED")));
         assertEquals(3, done.approvals().stream().filter(a -> a.decision().equals("APPROVED")).count());
         assertEquals(1, done.approvals().stream().filter(a -> a.decision().equals("REJECTED")).count());
+    }
+
+    @Test
+    void projectTechStackConstraintShouldBeOptional() {
+        // 方案 A：技术栈约束是可选的——留空则保存为 null（由架构设计阶段自主选型）
+        String name = "nostack-" + UUID.randomUUID().toString().substring(0, 8);
+        Project empty = projectService.create(name, "no tech stack", "", null, null, CiType.NONE, null);
+        assertNull(empty.getTechStack(), "未指定技术栈约束时应保存为空");
+
+        // 填写时去除首尾空白后保存（多选拼接后的值原样保存）
+        String name2 = "stack-" + UUID.randomUUID().toString().substring(0, 8);
+        Project withStack = projectService.create(name2, "with tech stack", " Spring Boot 3, MySQL 8 ", null, null, CiType.NONE, null);
+        assertEquals("Spring Boot 3, MySQL 8", withStack.getTechStack());
     }
 
     private <T> T await(long timeoutMs, Supplier<T> supplier, Predicate<T> done) throws InterruptedException {

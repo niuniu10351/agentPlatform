@@ -18,6 +18,12 @@ public class LlmProperties {
     private int timeoutSeconds = 180;
     private String anthropicVersion = "2023-06-01";
 
+    /** 仅 Ollama：是否开启思考（true/false；null 表示不传给 Ollama，使用模型默认）。qwen3.5 等思考型模型建议 false */
+    private Boolean think;
+
+    /** 仅 Ollama：上下文窗口大小（num_ctx，token）；null 表示不传，使用 Ollama 默认（通常 4096） */
+    private Integer numCtx;
+
     public String getProvider() {
         return provider;
     }
@@ -80,5 +86,21 @@ public class LlmProperties {
 
     public void setAnthropicVersion(String anthropicVersion) {
         this.anthropicVersion = anthropicVersion;
+    }
+
+    public Boolean getThink() {
+        return think;
+    }
+
+    public void setThink(Boolean think) {
+        this.think = think;
+    }
+
+    public Integer getNumCtx() {
+        return numCtx;
+    }
+
+    public void setNumCtx(Integer numCtx) {
+        this.numCtx = numCtx;
     }
 }

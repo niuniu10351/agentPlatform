@@ -97,7 +97,11 @@ public class StageAgent implements Agent {
         StringBuilder sb = new StringBuilder();
         sb.append("# 项目信息\n");
         sb.append("- 项目名称：").append(nullSafe(ctx.projectName())).append('\n');
-        sb.append("- 技术栈：").append(nullSafe(ctx.techStack())).append("\n\n");
+        if (ctx.techStack() == null || ctx.techStack().isBlank()) {
+            sb.append("- 技术栈约束：未指定（由后续架构设计阶段根据需求自主选型）\n\n");
+        } else {
+            sb.append("- 技术栈约束（必须遵守）：").append(ctx.techStack().trim()).append("\n\n");
+        }
 
         sb.append("# 原始需求\n").append(nullSafe(ctx.requirement())).append("\n\n");
 
