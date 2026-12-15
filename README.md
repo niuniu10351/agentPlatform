@@ -6,6 +6,8 @@
 - 前端：内置 Web 控制台（原生 JS 单页，无外部 CDN 依赖）
 - 大模型：统一 `ChatModel` 抽象，可插拔切换 OpenAI 兼容（DeepSeek / 通义千问 / 智谱 / Kimi / 任意网关）、Ollama、Anthropic、Mock
 
+> 第一次使用？请先看面向新手的 [docs/新手指南.md](docs/新手指南.md)（从启动到跑通第一条流水线的分步说明 + FAQ）。
+
 ---
 
 ## 快速开始
@@ -22,6 +24,9 @@
 
 # 强制重新打包
 .\start.ps1 -Build
+
+# 或者直接运行 start.cmd（双击即可，自动绕过 PowerShell 执行策略限制）
+.\start.cmd
 ```
 
 也可以按标准 Maven 方式运行：
